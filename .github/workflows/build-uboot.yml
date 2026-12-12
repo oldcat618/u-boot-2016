@@ -1,0 +1,69 @@
+name: build-uboot
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: 取 U-Boot 源码
+        uses: actions/checkout@v4
+        with:
+          path: u-boot-2016
+
+      - name: 取交叉工具链
+        run: |
+          git clone --depth 1 https://github.com/1980490718/toolchain-arm_cortex-a7_gcc-5.2.0.git staging_dir
+          ls staging_dir
+
+      - name: 安装构建依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libncurses-dev gawk gettext libssl-dev \
+            python3 wget cpio flex bison bc rsync zopfli device-tree-compiler
+          sudo npm install -g html-minifier-terser clean-css terser || echo "npm 安装失败，继续"
+
+      - name: 环境自检
+        run: |
+          set -x
+          TC=staging_dir/toolchain-arm_cortex-a7_gcc-5.2.0_musl-1.1.16_eabi/bin
+          ls -l $TC/arm-openwrt-linux-gcc || true
+          $TC/arm-openwrt-linux-gcc --version | head -1 || true
+          which node && node --version || echo "no node"
+          which zopfli && zopfli --version 2>&1 | head -2 || echo "no zopfli"
+          which dtc && dtc --version || echo "no dtc"
+          which make && make --version | head -1
+          ls u-boot-2016/httpd/vendors/pig | head -3
+
+      - name: 编译（单板，日志落盘）
+        id: build
+        working-directory: u-boot-2016
+        run: |
+          set +e
+          ./build.sh ipq5018_tplink_wma302 > ../build.log 2>&1
+          echo "exit=$?"
+          echo "---- 错误相关行 ----"
+          grep -n -i -E "error|fatal|No such file|not found|undefined|Permission denied" ../build.log | head -40
+          echo "---- 最后 60 行 ----"
+          tail -60 ../build.log
+          ls -l bin/ 2>/dev/null || echo "bin 为空"
+
+      - name: 上传日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+
+      - name: 上传产物
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: u-boot-mbn
+          path: |
+            u-boot-2016/bin/*.mbn
+            u-boot-2016/u-boot.bin
+          if-no-files-found: warn
