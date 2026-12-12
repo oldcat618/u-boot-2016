@@ -39,6 +39,101 @@ extern  struct sdhci_host mmc_host;
 #endif
 #endif
 
+#ifdef CONFIG_TP_FACTORYINFO_MAC
+/*
+ * TP-Link 定制（WTA301 / AX55 等 M1CT 机型）的 eth MAC 来源。
+ *
+ * 为什么不能用 QCA 默认的 "读 ART 偏移 0"：
+ *   本板 ART = gzip(tar(tmp/virtual_art.bin))，里面只有校准数据，
+ *   整个解压结果（525824 B）里找不到任何 MAC（已实证：搜不到 98:97:cc）。
+ *   裸读 ART offset 0 -> gzip 容器头 1f 8b -> is_valid_ethaddr() 失败 ->
+ *   board_late_init() 打 "ethN MAC Address from ART is not valid" ->
+ *   DTB 里 local-mac-address 保持 00:00:00:00:00:00（stock DTB 实测如此）->
+ *   内核每次开机随机生成 MAC。
+ *
+ * 真实 MAC 在 factory_info 分区的 "M1CT" TLV 容器里：
+ *   0x00  "M1CT"
+ *   0x04  20 字节头（版本/摘要，含义未解）
+ *   0x18  起是 TLV 序列： type(be16) len(be16) value(len)
+ *         type 0x0000 = 6 字节 MAC      <-- 本例 98:97:cc:a8:1f:e7
+ *         type 0x0001 = 8 字节
+ *         type 0x0002 = 20 字节
+ *         type 0x0003 = 16 字节
+ *         type 0x0004 = 128 字节
+ *         type 0x0005 = 256 字节（十六进制字符串）
+ *         type 0x0006 = 192 字节
+ *   已实证：整片 128 MB dump 里 98:97:cc 只出现一次，就在 0x40001c。
+ */
+#define TP_FACTORYINFO_NAND_OFFSET	0x400000	/* "factory_info" 分区 */
+#define TP_FACTORYINFO_SIZE		0x20000		/* 128 KB */
+#define TP_M1CT_HDR_LEN			0x18		/* magic(4) + 20 */
+#define TP_M1CT_TLV_MAC			0x0000
+
+static int tp_m1ct_find_mac(const u_char *buf, u32 buflen, u_char *mac)
+{
+	u32 off = TP_M1CT_HDR_LEN;
+
+	while (off + 4 <= buflen) {
+		u16 type = ((u16)buf[off] << 8) | buf[off + 1];
+		u16 len = ((u16)buf[off + 2] << 8) | buf[off + 3];
+
+		off += 4;
+		if ((u32)len > buflen - off)
+			return -EINVAL;
+		if (type == TP_M1CT_TLV_MAC && len >= 6) {
+			memcpy(mac, buf + off, 6);
+			return 0;
+		}
+		off += len;
+	}
+	return -ENOENT;
+}
+
+/*
+ * 成功返回 0 并填好 length 字节（length = 6 * CONFIG_IPQ_NO_MACS）。
+ * 失败返回负值，调用方退回 ART 裸读。
+ */
+static int tp_get_mac_from_factory_info(u_char *enetaddr, u32 length)
+{
+	nand_info_t *nand = &nand_info[CONFIG_NAND_FLASH_INFO_IDX];
+	u_char *buf;
+	size_t rd = TP_FACTORYINFO_SIZE;
+	int ret = -ENODEV;
+	int i;
+
+	if (!nand->name || length < 6)
+		return -ENODEV;
+
+	buf = malloc(TP_FACTORYINFO_SIZE);
+	if (!buf)
+		return -ENOMEM;
+
+	/* 最后一个参数 lim 必须给真实设备大小：传 0 会在
+	 * nand_util.c:738 判 "used_for_read > lim" 直接失败。
+	 */
+	if (nand_read_skip_bad(nand, TP_FACTORYINFO_NAND_OFFSET, &rd,
+			       NULL, nand->size, buf) == 0 &&
+	    rd >= TP_M1CT_HDR_LEN &&
+	    !memcmp(buf, "M1CT", 4) &&
+	    tp_m1ct_find_mac(buf, rd, enetaddr) == 0) {
+		/* 第二个 MAC 顺延一位。本板只有一片 gmac 上联 RTL8367S，
+		 * eth1 实际不用；写出去只为让 DTB 不再留 00:00:00:00:00:00。
+		 */
+		if (length >= 12) {
+			memcpy(enetaddr + 6, enetaddr, 6);
+			for (i = 11; i >= 6; i--) {
+				if (++enetaddr[i])
+					break;
+			}
+		}
+		ret = 0;
+	}
+
+	free(buf);
+	return ret;
+}
+#endif /* CONFIG_TP_FACTORYINFO_MAC */
+
 /*
  * Gets the ethernet address from the ART partition table and return the value
  */
@@ -131,8 +226,26 @@ int get_eth_mac_address(uchar *enetaddr, uint no_of_macs)
 		 */
 		(void)flash_type;
 #else
+#ifdef CONFIG_TP_FACTORYINFO_MAC
+		/*
+		 * WTA301 等 TP-Link 定制板：MAC 不在 ART。
+		 * ART 在本板是 gzip(tar(tmp/virtual_art.bin))，只装校准数据，
+		 * 裸读 offset 0 得到的是 gzip 容器头 -> is_valid_ethaddr() 必失败
+		 * -> "ethN MAC Address from ART is not valid" -> DTB 里
+		 * local-mac-address 保持 [00 00 00 00 00 00] -> 内核每次开机随机 MAC。
+		 * 真实 MAC 在 factory_info 分区的 "M1CT" TLV 容器里，type 0 = 6 字节。
+		 * 已实证：flash 0x40001c = 98:97:cc:a8:1f:e7（整片 dump 唯一一处）。
+		 */
+		ret = tp_get_mac_from_factory_info(enetaddr, length);
+		if (ret < 0) {
+			/* 没 factory_info 的机型：退回原来的 ART 裸读 */
+			ret = nand_read(&nand_info[flash_type],
+					art_offset, &length, enetaddr);
+		}
+#else
 		ret = nand_read(&nand_info[flash_type],
 				art_offset, &length, enetaddr);
+#endif
 #endif
 		if (ret < 0)
 			printf("ART partition read failed..\n");

@@ -361,6 +361,61 @@ static int ipq5018_phy_link_update(struct eth_device *dev)
 
 	phy_get_ops = priv->ops;
 
+	/*
+	 * Fixed 2500base-x towards the CPU port of the on-board Realtek RTL8367S.
+	 *
+	 * This board has no MDIO PHY on the eth1 side: all four front-panel ports
+	 * (wan, lan1-3) live on the switch, and its CPU port (port 6) is a
+	 * 2500base-x fixed link into GMAC1.  Level-1 u-boot has already brought the
+	 * switch up and forced that CPU-port link - its serial log on THIS board
+	 * reads (boot_grab_20261102_170514.log)
+	 *     rtk_switch_init ret = 0
+	 *     Set RTL8367 SGMII 2.5Gbps
+	 *     rtk_port_macForceLinkExt_set ret = 0
+	 *     rtk_port_sgmiiNway_set ret = 0
+	 * (strings confirmed present in mtd0 and absent from mtd4) - and that state
+	 * survives the jump to us.  So there is nothing left to probe here: MDIO
+	 * always reads 0xffffffff, the old code kept status=1 and returned -1,
+	 * which left eth1 with no ops ("Link status/Get speed/Get duplex not
+	 * mapped").
+	 *
+	 * 2026-11-02: the first version of this shortcut only called
+	 * ppe_uniphy_mode_set() + ipq5018_gmac0_speed_clock_set() and returned.
+	 * That left priv->speed at its default, and ipq_eth_mac_cfg() builds the MAC
+	 * config word from priv->speed (ipq5018_gmac.c:97,104).  The result was a
+	 * link that reported up (laptop NIC: 100 Mbps) with ARP going nowhere in
+	 * either direction.  Set priv->speed exactly like the FAL_SPEED_2500 case
+	 * below does (SGMII_PORT_SELECT) - the mode/phy_mode pair is already the
+	 * same as that branch picks for a non-SFP port (PORT_WRAPPER_SGMII_PLUS,0x30).
+	 */
+	if (priv->gmac_board_cfg && priv->gmac_board_cfg->fixed_link_2500) {
+		priv->speed = SGMII_PORT_SELECT;
+		printf("eth%d  %s Speed :%d %s duplex (fixed 2500base-x)\n",
+		       priv->mac_unit, lstatus[0], FAL_SPEED_2500, dp[FAL_FULL_DUPLEX]);
+		/*
+		 * DELIBERATELY does NOT call ppe_uniphy_mode_set(), and (since
+		 * 2026-11-02 19:0x) does NOT call ipq5018_gmac0_speed_clock_set()
+		 * either: level-1's 2500 branch ends with `b 0x4a946d2c` which jumps
+		 * straight past the common tail that programs UNIPHY + the GMAC clock
+		 * (level-1 disassembly, rtk_switch_enable path).  It leaves both at the
+		 * values SBL/the previous boot established, and that is the state in
+		 * which its ping works.  Our calls were the only remaining difference.
+		 *
+		 *
+		 * Instrumented comparison with level-1 (work/tmp: disassembly of
+		 * rtk_switch_enable branch at 0x4a94740c..0x4a9474c8) shows level-1 never
+		 * programs the SoC-side UNIPHY at all - it only talks to the RTL8367S over
+		 * SMI (rtk_switch_init / macForceLinkExt / sgmiiNway) and leaves the
+		 * SoC side at whatever SBL left it.  Under level-1 the link demonstrably
+		 * works (TFTP of all 8 chunks, boot_grab_20261102_171801.log).
+		 *
+		 * Overwriting it with PORT_WRAPPER_SGMII_PLUS broke exactly that: laptop
+		 * NIC stayed at 100 Mbps (switch side fine) but ARP was dead both ways.
+		 * So: leave the SoC side alone, only fix up the MAC speed word.
+		 */
+		return 0;
+	}
+
 	if (priv->ipq_swith) {
 		speed_clock1 = 1;
 		speed_clock2 = 0;

@@ -29,6 +29,8 @@
 #include <asm/arch-qca-common/qca_common.h>
 #include <usb.h>
 #include <elf.h>
+#include <cli.h>
+#include <failsafe/tplink_tpimg.h>
 
 #define SEC_AUTH_SW_ID 		0x17
 #define ROOTFS_IMAGE_TYPE       0x13
@@ -176,7 +178,7 @@ static int set_fs_bootargs(int *fs_on_nand)
 #define nand_rootfs "ubi.mtd=" QCA_ROOT_FS_PART_NAME " root=mtd:ubi_rootfs rootfstype=squashfs"
 
 	if (sfi->flash_type == SMEM_BOOT_SPI_FLASH) {
-		if ((get_which_flash_param("rootfs") > 0) ||
+		if (get_which_flash_param("rootfs") ||
 		    ((sfi->flash_secondary_type == SMEM_BOOT_NAND_FLASH) ||
 			(sfi->flash_secondary_type == SMEM_BOOT_QSPI_NAND_FLASH))) {
 			bootargs = nand_rootfs;
@@ -205,6 +207,7 @@ static int set_fs_bootargs(int *fs_on_nand)
 			bootargs = boot_args;
 			if (smem_bootconfig_info() == 0) {
 				active_part = get_rootfs_active_partition();
+				// TODO: AP8220 rootfs1 rootfs2
 				if (active_part) {
 					strlcpy(bootargs, "rootfsname=rootfs_1", sizeof(boot_args));
 					if (sfi->rootfs.offset == 0xBAD0FF5E)
@@ -820,6 +823,13 @@ static int do_boot_unsignedimg(cmd_tbl_t *cmdtp, int flag, int argc, char *const
 	if (argc == 2 && strncmp(argv[1], "debug", 5) == 0)
 		debug = 1;
 
+	/* TP-Link 布局优先：kernel/rootfs 都裸放在分区里，原厂 kernel 的
+	 * bootargs 不含 root=（内核自己的 init 挂载 rootfs）。
+	 * 下面 qca 参考路径的 ubi read 在本板 smem 布局下必然失败
+	 * （实测 UBI init error 22），所以先试 TP 槽；失败再走原路径。 */
+	if (tpimg_boot_slot() == 0)
+		return CMD_RET_SUCCESS;
+
 	if ((ret = set_fs_bootargs(&ipq_fs_on_nand)))
 		return ret;
 
@@ -853,7 +863,7 @@ static int do_boot_unsignedimg(cmd_tbl_t *cmdtp, int flag, int argc, char *const
 	} else if (((sfi->flash_type == SMEM_BOOT_SPI_FLASH) &&
 		    (sfi->rootfs.offset != 0xBAD0FF5E)) ||
 		   ipq_fs_on_nand) {
-		if ((get_which_flash_param("rootfs") > 0) || ipq_fs_on_nand) {
+		if (get_which_flash_param("rootfs") || ipq_fs_on_nand) {
 			snprintf(runcmd, sizeof(runcmd),
 				 "nand device %d && "
 				 "setenv mtdids nand%d=nand%d && "
@@ -1005,16 +1015,20 @@ static int do_bootipq(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
 	}
 
 	if (ret == CMD_RET_FAILURE) {
+#ifdef CONFIG_HTTPD
+	puts("bootipq failed, enter web failsafe mode\n");
+	run_command("httpd", 0);
+	cli_loop();
+#else
 #if !defined(CONFIG_IPQ5332) && !defined(CONFIG_IPQ9574)
 #ifdef CONFIG_IPQ_ETH_INIT_DEFER
 		puts("\nNet:   ");
 		eth_initialize();
-#endif
-#endif
-#ifdef CONFIG_LWIP_HTTPD
-		run_command("httpd", 0);
-#endif
+#endif /* CONFIG_IPQ_ETH_INIT_DEFER */
+#endif /* CONFIG_IPQ5332, CONFIG_IPQ9574 */
+#endif /* CONFIG_HTTPD */
 	}
+
 	return ret;
 }
 

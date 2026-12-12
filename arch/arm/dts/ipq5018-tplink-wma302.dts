@@ -1,0 +1,281 @@
+/*
+ * Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 and
+ * only version 2 as published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * ---------------------------------------------------------------------------
+ * TP-Link WMA302 (IPQ5018 + RTL8367S) -- 由 ipq5018-tplink-wta301.dts 改写
+ *
+ * 与本文件相关的、已实测/已解析的事实来源：
+ *   - 原厂 256KB 一级 u-boot（appsbl_1.bak）：ELF32 / e_entry 0x4a920000，
+ *     内含 "RTL8367sc port%d not link!!!"、"Set RTL8367 SGMII 2.5Gbps"，
+ *     说明一级里带 Realtek SDK 驱动，且它把 CPU 口按 2.5G 配过。
+ *   - 本机 OpenWrt FIT 里的 tplink_wma302 dtb（已解析）：
+ *       mdio@90000/ethernet-switch@1d  reg = 0x1d
+ *         ports: port@0..4 = lan1..lan5, port@6 = cpu (ethernet -> gmac1)
+ *       ethernet@39d00000 = okay，fixed-link 1000，pcs-handle -> uniphy
+ *       ethernet@39c00000 = disabled
+ *       keys: reset=GPIO20(code 408)、wps=GPIO17(code 529)
+ *       leds: system=19, lan=10, wan=11, wlan2g=13, wlan5g=38
+ *   - 环境变量 machid = 0x8040001（原机 printenv），config@mp03.1
+ *
+ * ⚠ 三个需要上板确认的开关，见 README-WMA302.md「可调参数」
+ * ---------------------------------------------------------------------------
+ */
+
+/dts-v1/;
+#include "ipq5018-soc.dtsi"
+/ {
+	host_name = "TP-Link WMA302";
+	model = "ipq5018-tplink-wma302";
+	compatible = "qca,ipq5018-mp03.1-m1", "qca,ipq5018";
+	/*
+	 * 一级 factory_boot 从 SMEM 取 machid 后透传下来。WMA302 原机
+	 * printenv 实测为 0x8040001（WTA301 是 0x8040000，别抄错）。
+	 */
+	machid = <0x8040001>;
+	config_name = "config@mp03.1", "config-mp03.1";
+
+	aliases {
+		console = "/serial@78AF000";
+		i2c0 = "/i2c@78b7000";
+		gmac_gpio = "/gmac_gpio";
+		usb0 = "/xhci@8a00000";
+		nand = "/nand-controller@79B0000";
+	};
+
+	/*
+	 * /keys —— 进网页刷机页的物理入口（do_httpd_check()）。
+	 * GPIO 号取自本机 dtb 的 gpio-keys 节点，与 WTA301 恰好相同（20 / 17）。
+	 * pull 用 GPIO_PULL_UP：悬空读 1，按住接 GND 读 0。
+	 */
+	keys {
+		compatible = "gpio-keys";
+
+		reset {
+			gpio = <20>;
+			func = <0>;
+			drvstr = <GPIO_8MA>;
+			pull = <GPIO_PULL_UP>;
+			oe = <GPIO_OE_DISABLE>;
+			active_level = <GPIO_ACTIVE_LOW>;
+		};
+
+		wps {
+			gpio = <17>;
+			func = <0>;
+			drvstr = <GPIO_8MA>;
+			pull = <GPIO_PULL_UP>;
+			oe = <GPIO_OE_DISABLE>;
+			active_level = <GPIO_ACTIVE_LOW>;
+		};
+	};
+
+	/*
+	 * LED：WMA302 面板是 5 颗（system/lan/wan/wlan2g/wlan5g），
+	 * GPIO 取自本机 dtb 的 gpio-leds 节点。
+	 */
+	leds {
+		compatible = "gpio-leds";
+
+		led_system {
+			label = "system_led";
+			gpio = <19>;
+			func = <0>;
+			out = <GPIO_OUT_LOW>;
+			drvstr = <GPIO_8MA>;
+			pull = <GPIO_PULL_DOWN>;
+			oe = <GPIO_OE_ENABLE>;
+			active_level = <GPIO_ACTIVE_HIGH>;
+		};
+
+		led_lan {
+			label = "lan_led";
+			gpio = <10>;
+			func = <0>;
+			out = <GPIO_OUT_LOW>;
+			drvstr = <GPIO_8MA>;
+			pull = <GPIO_PULL_DOWN>;
+			oe = <GPIO_OE_ENABLE>;
+			active_level = <GPIO_ACTIVE_HIGH>;
+		};
+
+		led_wan {
+			label = "wan_led";
+			gpio = <11>;
+			func = <0>;
+			out = <GPIO_OUT_LOW>;
+			drvstr = <GPIO_8MA>;
+			pull = <GPIO_PULL_DOWN>;
+			oe = <GPIO_OE_ENABLE>;
+			active_level = <GPIO_ACTIVE_HIGH>;
+		};
+
+		led_wlan2g {
+			label = "wlan2g_led";
+			gpio = <13>;
+			func = <0>;
+			out = <GPIO_OUT_LOW>;
+			drvstr = <GPIO_8MA>;
+			pull = <GPIO_PULL_DOWN>;
+			oe = <GPIO_OE_ENABLE>;
+			active_level = <GPIO_ACTIVE_HIGH>;
+		};
+
+		led_wlan5g {
+			label = "wlan5g_led";
+			gpio = <38>;
+			func = <0>;
+			out = <GPIO_OUT_LOW>;
+			drvstr = <GPIO_8MA>;
+			pull = <GPIO_PULL_DOWN>;
+			oe = <GPIO_OE_ENABLE>;
+			active_level = <GPIO_ACTIVE_HIGH>;
+		};
+	};
+
+	console: serial@78AF000 {
+		status = "ok";
+		serial_gpio {
+			blsp0_mux_uart_rx {
+				gpio = <20>;
+				func = <0>;
+				pull = <GPIO_PULL_DOWN>;
+				drvstr = <GPIO_8MA>;
+				od_en = <GPIO_OD_DISABLE>;
+			};
+			blsp0_mux_uart_tx {
+				gpio = <21>;
+				func = <0>;
+				pull = <GPIO_PULL_DOWN>;
+				drvstr = <GPIO_8MA>;
+				od_en = <GPIO_OD_DISABLE>;
+			};
+			blsp0_uart_rx {
+				gpio = <28>;
+				func = <3>;
+				pull = <GPIO_NO_PULL>;
+				drvstr = <GPIO_8MA>;
+				od_en = <GPIO_OD_DISABLE>;
+			};
+			blsp0_uart_tx {
+				gpio = <29>;
+				func = <3>;
+				pull = <GPIO_NO_PULL>;
+				drvstr = <GPIO_8MA>;
+				od_en = <GPIO_OD_DISABLE>;
+			};
+		};
+	};
+
+	nand: nand-controller@79B0000 {
+		status = "okay";
+		nand_gpio {
+			qspi_dat3 {
+				gpio = <4>;
+				func = <2>;
+				od_en = <GPIO_OD_DISABLE>;
+				drvstr = <GPIO_8MA>;
+			};
+			qspi_dat2 {
+				gpio = <5>;
+				func = <2>;
+				od_en = <GPIO_OD_DISABLE>;
+				drvstr = <GPIO_8MA>;
+			};
+			qspi_dat1 {
+				gpio = <6>;
+				func = <2>;
+				od_en = <GPIO_OD_DISABLE>;
+				drvstr = <GPIO_8MA>;
+			};
+			qspi_dat0 {
+				gpio = <7>;
+				func = <2>;
+				od_en = <GPIO_OD_DISABLE>;
+				drvstr = <GPIO_8MA>;
+			};
+			qspi_cs_n {
+				gpio = <8>;
+				func = <2>;
+				od_en = <GPIO_OD_DISABLE>;
+				drvstr = <GPIO_8MA>;
+			};
+			qspi_clk {
+				gpio = <9>;
+				func = <2>;
+				od_en = <GPIO_OD_DISABLE>;
+				drvstr = <GPIO_8MA>;
+			};
+		};
+	};
+
+	pci0: pci@80000000 {
+		status = "disabled";
+	};
+
+	pci1: pci@a0000000 {
+		status = "ok";
+		perst_gpio = <15>;
+		mode = "fixed";
+		pci_gpio {
+			pci_rst {
+				gpio = <15>;
+				func = <0>;
+				pull = <GPIO_NO_PULL>;
+				oe = <GPIO_OD_ENABLE>;
+				od_en = <GPIO_OD_DISABLE>;
+				drvstr = <GPIO_8MA>;
+			};
+		};
+	};
+
+	gmac_cfg {
+		ext_mdio_gpio = <36 37>;
+		/*
+		 * RTL8367S 复位脚。WTA301 实测是 GPIO26（同一根线还是 usb_pwr_gpio）。
+		 * WMA302 的原厂 dtb 没有声明 reset-gpios，这里按同族板推测填 26。
+		 *
+		 * ★ 可调参数 1：如果串口看到 "RTL8367S: init failed"（SMI 读不到
+		 *   芯片 ID），先把这一行整行删掉（等于不脉冲复位、只做初始化），
+		 *   仍失败再试 <39>。
+		 */
+		rtl8367s_reset_gpio = <26>;
+
+		gmac1_cfg {
+			unit = <0>;
+			base = <0x39C00000>;
+			phy_address = <7>;
+		};
+
+		gmac2_cfg {
+			unit = <1>;
+			base = <0x39D00000>;
+			/*
+			 * 交换机 CPU 口（switch port 6）与 GMAC1 之间的链路。
+			 *
+			 * ★ 可调参数 2：
+			 *   1 = 2500base-x（2.5G）—— 与一级 u-boot 里的
+			 *       "Set RTL8367 SGMII 2.5Gbps" 一致，也是 WTA301 的取值
+			 *   0 = sgmii 1000    —— 与本机 OpenWrt dtb 里写的
+			 *       phy-mode="sgmii" / fixed-link 1000 一致
+			 *   现象：如果 eth 一直 Down，先把这里改成 0 再试；
+			 *   反之亦然。这是单变量开关，改完只需重编二级。
+			 */
+			fixed_link_2500 = <1>;
+
+			mac_pwr = <0xaa545>;
+			s17c_switch_enable = <1>;
+			switch_port_count = <5>;
+			switch_phy_address = <0 1 2 3 4>;
+			switch_gpio = <39>;
+		};
+	};
+};

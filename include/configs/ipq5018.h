@@ -40,7 +40,7 @@
 #define CONFIG_NR_DRAM_BANKS			1
 #define CONFIG_SKIP_LOWLEVEL_INIT
 
-#define CONFIG_SYS_BOOTM_LEN			0x4000000
+#define CONFIG_SYS_BOOTM_LEN		(200 << 20)
 
 #define CONFIG_ENV_SIZE_MAX			(256 << 10) /* 256 KB */
 
@@ -50,9 +50,13 @@
 #define CONFIG_ARMV7_PSCI
 
 /*
- * Enable Flashwrite command
+ * Flash read/write commands
  */
+#define CONFIG_CMD_FLASHREAD
 #define CONFIG_CMD_FLASHWRITE
+#if defined(CONFIG_CMD_FLASHREAD) || defined(CONFIG_CMD_FLASHWRITE)
+#define CONFIG_CMD_FLASHRW
+#endif
 
 /*
  * Enable Env overwrite support
@@ -96,7 +100,29 @@
 #define GPIO_IN_OUT_ADDR(x)			(TLMM_BASE + 0x4 + (x)*0x1000)
 
 #define CONFIG_SYS_SDRAM_BASE			0x40000000
+/*
+ * WTA301: level-1 factory_boot (linked at 0x4a920000) loads the level-2
+ * normal_boot image to 0x49900000 and jumps there with `blx r5`
+ * (disassembled: 4a927d4c ldr r5,[pc,#156] -> 0x49900000; 4a927d64 blx r5).
+ * An image linked at 0x4a920000 would therefore be jumped to at the wrong
+ * base and the board would be dead, so this target must use 0x49900000.
+ */
+/*
+ * EXPERIMENT (A/B control, 2026-11-02): the CUCC VS010 prebuilt uBootKit is
+ * linked at 0x4a920000 and prints a banner on this board when loaded there.
+ * To compare a *freshly built* vs010 image against our WTA301 image under
+ * identical conditions (same mover, same destination, level-1 u-boot left
+ * intact in RAM), the vs010 build is temporarily linked at 0x49900000 too.
+ * This changes ONLY the link address - no functional code differs.
+ */
+#ifdef CONFIG_TARGET_IPQ5018_TPLINK_WTA301
+#define CONFIG_SYS_TEXT_BASE			0x49900000
+#elif defined(CONFIG_TARGET_IPQ5018_CUCC_VS010) || \
+      defined(CONFIG_TARGET_IPQ5018_CMCC_MR3000D_CI)
+#define CONFIG_SYS_TEXT_BASE			0x49900000
+#else
 #define CONFIG_SYS_TEXT_BASE			0x4A920000
+#endif
 #define CONFIG_SYS_SDRAM_SIZE			0x10000000
 #define CONFIG_MAX_RAM_BANK_SIZE		CONFIG_SYS_SDRAM_SIZE
 #define CONFIG_SYS_LOAD_ADDR			(CONFIG_SYS_SDRAM_BASE + (64 << 20))
@@ -138,8 +164,39 @@ extern loff_t board_env_size;
 #define CONFIG_IPQ5018_ENV			1
 #define CONFIG_ENV_OFFSET			board_env_offset
 #define CONFIG_ENV_SIZE				CONFIG_ENV_SIZE_MAX
+/*
+ * ENV_SIZE is CONFIG_ENV_RANGE minus the 4-byte header, and the normal value
+ * here is `board_env_range` - a plain global initialised to 0 that only gets a
+ * real value inside board_init().  board_init() runs in init_sequence_r, after
+ * the banner, but the environment is installed before it, so with
+ * CONFIG_ENV_IS_NOWHERE on the WTA301 build the comparison
+ *
+ *     sizeof(default_environment) > ENV_SIZE
+ *
+ * evaluated `> (0 - 4)` and printed
+ *
+ *     *** Error - default environment is too large
+ *
+ * then aborted the environment and left the shell dead (14:00 RAM trial).
+ * There is no flash region to query under NOWHERE, so use a static range.
+ */
+#ifndef CONFIG_TARGET_IPQ5018_TPLINK_WTA301
 #define CONFIG_ENV_RANGE			board_env_range
-#define CONFIG_SYS_MALLOC_LEN			(CONFIG_ENV_SIZE_MAX + (500 << 10))
+#else
+#define CONFIG_ENV_RANGE			CONFIG_ENV_SIZE_MAX
+#endif
+/* WTA301：原值 500K 时，实测堆 = MALLOC_LEN + ENV_SIZE = 0xFD000 = 1012 KB。
+ *
+ * 这个数不够 /sysinfo/tplink 用：它一次要同时持有
+ *     slot 0x40000 (256K) + dec 0xA0000 (640K) = 896K
+ * 再叠上 httpd 每连接的会话内存，浏览器一开页面（多连接并发）
+ * 640K 那次 malloc 就失败 → decode_ok 变 false → 页面误报「解压失败」，
+ * 而串口 tplcheck（单连接、无 httpd 开销）同一镜像却是 OK。
+ * 实测：单请求 6/6 成功，6 并发只有 1~2 个成功（work/scratch/diag_conc.py）。
+ *
+ * 加到 2 MB。DRAM 256 MB，堆从 relocaddr 往下长，栈跟着 INIT_SP_ADDR
+ * 一起下移，布局自洽（bdinfo 的 irq_sp 会相应变小，属正常）。 */
+#define CONFIG_SYS_MALLOC_LEN			(CONFIG_ENV_SIZE_MAX + (2048 << 10))
 
 /*
  * NAND Flash Configs
@@ -154,7 +211,35 @@ extern loff_t board_env_size;
 
 #ifdef CONFIG_NAND_FLASH
 #define CONFIG_CMD_NAND
+/*
+ * WTA301 has no QCA MIBIB partition table in SMEM, so smem_getpart(
+ * "0:APPSBLENV") fails and board_init() aborts with "cdp: get environment
+ * part failed". Until a static partition table exists, keep the environment
+ * in RAM only (CONFIG_ENV_IS_IN_NAND also gates that whole board_init block).
+ */
+#ifndef CONFIG_TARGET_IPQ5018_TPLINK_WTA301
 #define CONFIG_ENV_IS_IN_NAND			1
+#else
+#define CONFIG_ENV_IS_NOWHERE			1
+/*
+ * 默认环境里**不要**设 failsafe。
+ *
+ * 2026-11-04 实测：以前这里种子 `failsafe=always`，本意是让没串口的人也能
+ * 进网刷页救砖。但 do_httpd_check() -> failsafe_loop() 在没人访问时会一直
+ * 挂住（>60 s 不返回），结果【每次上电都停在 Web failsafe，永远不进
+ * OpenWrt】——用户必须每次接串口敲 run bootcmd，家用完全不可接受。
+ *
+ * 恢复路径（三条，都不依赖默认 env）：
+ *   1. 上电 boomdelay 3 s 内串口敲任意键 -> cli -> `httpd` 起网刷页；
+ *   2. bootcmd（bootipq）失败时 u-boot 自然落回 cli，同样可 `httpd`；
+ *   3. 一级 u-boot 的 checkImage 校验 normal_boot 的 md5(header+0x90)，
+ *      不通过自动回退 B 槽 normal_boot_bak(0x700000)。
+ * 另外 WTA301 没有 /keys 节点（GPIO38 浮低，不是按键），所以
+ * is_any_button_pressed_for_enough_time() 那条路本来就走不通。
+ */
+#define CONFIG_EXTRA_ENV_SETTINGS		\
+	""
+#endif
 #define CONFIG_QPIC_NAND
 #define CONFIG_SYS_NAND_ONFI_DETECTION
 #define CONFIG_CMD_NAND_YAFFS
@@ -210,12 +295,22 @@ extern loff_t board_env_size;
 #define CONFIG_SYS_MMC_ENV_DEV			0
 #define CONFIG_SDHCI_SUPPORT
 #define CONFIG_MMC_ADMA
+/*
+ * EFI/GPT partition parsing is needed outside the MMC block too:
+ * board/qca/arm/common/failsafe.c and common/cmd_flashrw.c both call
+ * get_partition_info_efi_by_name().  Keep it unconditional so the build does
+ * not depend on MMC_FLASH being enabled.
+ */
 #define CONFIG_EFI_PARTITION
 /*
 * eMMC controller support only 4-bit
 * force SDHC driver to 4-bit mode
 */
 #define CONFIG_MMC_FORCE_CAP_4BIT_BUSWIDTH
+#endif
+
+#ifndef CONFIG_EFI_PARTITION
+#define CONFIG_EFI_PARTITION
 #endif
 
 /*
@@ -235,20 +330,23 @@ extern loff_t board_env_size;
 #define CONFIG_IPQ5018_MDIO
 
 #define CONFIG_NET_RETRY_COUNT			5
+#define CONFIG_SYS_RX_ETH_BUFFER		128
 #define CONFIG_CMD_PING
-#define CONFIG_CMD_DHCP
 #define CONFIG_MII
 #define CONFIG_IPADDR				192.168.1.1
 #define CONFIG_NETMASK				255.255.255.0
-#define CONFIG_SERVERIP				192.168.1.2
+/*
+ * do_network_check()（lib/ipq_api.c）每次启动都把 ipaddr/netmask/serverip
+ * 重置成这里的编译默认值，所以原来 192.168.1.2 导致**每次刷机都得先
+ * setenv serverip 192.168.1.100**。直接写成 TFTP 主机的地址。
+ * 想临时改回：setenv custom_network 1 之后随便设。
+ */
+#define CONFIG_SERVERIP				192.168.1.100
 #define CONFIG_CMD_TFTPPUT
 #define CONFIG_IPQ_MDIO				1
 #define CONFIG_IPQ_ETH_INIT_DEFER
 #define CONFIG_IPQ_NO_MACS			2
-#define CONFIG_LWIP_HTTPD
-#define CONFIG_DHCPD
-#define CONFIG_CMD_DHCPD
-#define CONFIG_SYS_LONGHELP
+
 /*
  * GEPHY
  */
@@ -324,7 +422,7 @@ extern loff_t board_env_size;
 #define CONFIG_BOOTARGS				"console=ttyMSM0,115200n8"
 #define QCA_ROOT_FS_PART_NAME			"rootfs"
 
-#define CONFIG_BOOTDELAY			5
+#define CONFIG_BOOTDELAY			3
 
 #define NUM_ALT_PARTITION			16
 
@@ -438,13 +536,68 @@ extern loff_t board_env_size;
 #define CONFIG_LIST_OF_CONFIG_NAMES_SUPPORT
 
 #ifdef CONFIG_LIST_OF_CONFIG_NAMES_SUPPORT
-#if defined(CONFIG_IPQ5018_RUIJIE_MA3063)
-#define CONFIG_NAME_MAX_ENTRIES 4
-#define CONFIG_NAME_MAX_LEN 64
-#else
-#define CONFIG_NAME_MAX_ENTRIES	2
+#define CONFIG_NAME_MAX_ENTRIES	6
 #define CONFIG_NAME_MAX_LEN	32
 #endif
-#endif
+
+/*
+ * Lib functions
+ */
+#define CONFIG_LIB_BOOTCONFIG
+#define CONFIG_LIB_IPQ_API
+#define CONFIG_LIB_FLASHRW
+
+/*
+ * Other commands
+ */
+#define CONFIG_IPQ_XTRACT_N_FLASH
+#define CONFIG_IPQ_MIBIB_RELOAD
+#define CONFIG_CMD_BOOTCONFIG
+#define CONFIG_CMD_BOOTFLASH
+#define CONFIG_CMD_IMI
+#define CONFIG_HTTPD
+#define CONFIG_TCP
+#define CONFIG_LIB_RAND
+#define CONFIG_HTTPD_DEBUG
+#define CONFIG_INCLUDE_EXTRA_DTB
+#define CONFIG_CALL_FUNC_CAPTURE
+
+/*
+ * Disable some modules
+ */
+#define CONFIG_CMD_DISABLE_EXECTZT
+#define CONFIG_DISABLE_SIGNED_BOOT
+
+/*
+ * Console record support
+ */
+#define CONFIG_CONSOLE_RECORD
+#define CONFIG_CONSOLE_RECORD_OUT_SIZE 0x3000
+
+/*
+ * Network abort detection for U-Boot autoboot
+ */
+/* #define CONFIG_NET_ABORT */
+
+/*
+ * DHCP Server support
+ */
+#define CONFIG_DHCPD
+
+#ifdef CONFIG_DHCPD
+#define CONFIG_CMD_DISABLE_BOOTP
+#else
+#define CONFIG_CMD_DHCP
+#endif /* CONFIG_DHCPD */
+
+/*
+ * Telnet Server support
+ */
+#define CONFIG_TELNETD
+
+/*
+ * wget support
+ */
+#define CONFIG_WGET
 
 #endif /* _IPQ5018_H */

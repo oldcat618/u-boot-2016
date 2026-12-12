@@ -54,6 +54,9 @@
 
 #define TCSR_SOC_HW_VERSION_REG 0x194D000
 
+/* drivers/net/ipq5018/rtl8367s.c */
+int rtl8367s_switch_init(int reset_gpio);
+
 ipq_gmac_board_cfg_t gmac_cfg[CONFIG_IPQ_NO_MACS];
 
 DECLARE_GLOBAL_DATA_PTR;
@@ -383,7 +386,9 @@ int board_mmc_init(bd_t *bis)
 {
 	int node, gpio_node;
 	int ret = 0;
+#ifndef CONFIG_ENV_IS_NOWHERE
 	qca_smem_flash_info_t *sfi = &qca_smem_flash_info;
+#endif
 	node = fdt_path_offset(gd->fdt_blob, "mmc");
 	if (node < 0) {
 		printf("sdhci: Node Not found, skipping initialization\n");
@@ -408,9 +413,14 @@ int board_mmc_init(bd_t *bis)
 		return -1;
 	}
 
+	/* env.o (which defines this) is only built when an env backend is enabled;
+	 * with CONFIG_ENV_IS_NOWHERE the reference would dangle and binutils 2.24
+	 * turns that into a bogus .rel.plt / "assertion fail elf32-arm.c" error. */
+#ifndef CONFIG_ENV_IS_NOWHERE
 	if (!ret && sfi->flash_type == SMEM_BOOT_MMC_FLASH) {
 		ret = board_mmc_env_init(mmc_host);
 	}
+#endif
 
 	return ret;
 }
@@ -739,8 +749,10 @@ void enable_caches(void)
 		&sfi->flash_block_size,
 		&sfi->flash_density);
 	icache_enable();
-	/*Skips dcache_enable during JTAG recovery */
+	/* Skips dcache_enable during JTAG recovery */
+#ifndef CONFIG_HTTPD
 	if (sfi->flash_type)
+#endif
 		dcache_enable();
 }
 
@@ -848,7 +860,7 @@ static void uniphy_clk_set(void)
 
 }
 
-static void gephy_uniphy_clock_disable(void)
+static void __attribute__((unused)) gephy_uniphy_clock_disable(void)
 {
 	u32 reg_val = 0;
 
@@ -965,7 +977,7 @@ static void gephy_reset(void)
 		GCC_GEPHY_MISC);
 }
 
-static void uniphy_reset(void)
+static void __attribute__((unused)) uniphy_reset(void)
 {
 	u32 reg_val;
 
@@ -977,7 +989,7 @@ static void uniphy_reset(void)
 		GCC_UNIPHY_BCR);
 }
 
-static void gmac_reset(void)
+static void __attribute__((unused)) gmac_reset(void)
 {
 	u32 reg_val;
 
@@ -1128,15 +1140,25 @@ static void ethernet_clock_enable(void)
 {
 	cmn_blk_clk_set();
 	uniphy_clk_set();
-	gephy_uniphy_clock_disable();
+	/*
+	 * WTA301: gephy_uniphy_clock_disable(), uniphy_reset() and gmac_reset()
+	 * stay skipped here on purpose - the UNIPHY has to go
+	 *
+	 *     off -> block reset -> on -> wait PLL lock
+	 *
+	 * and doing it in this order from the generic clock path fought with the
+	 * SBL state on every board.  The correct sequence now lives where it
+	 * belongs, in rtl8367s_switch_init() (drivers/net/ipq5018/rtl8367s.c,
+	 * uniphy_sgmii_plus_power_on()), which runs after ipq_gmac_init() for
+	 * this board only and reproduces level-1's rtl_switch_enable() case 6
+	 * instruction for instruction.
+	 */
 	gmac_clock_disable();
 	gmac_clk_src_init();
 	cmn_clock_init();
 	cmnblk_enable();
 	cmnblk_check_state();
 	gephy_reset();
-	uniphy_reset();
-	gmac_reset();
 	gcc_clock_enable();
 }
 
@@ -1188,6 +1210,18 @@ int board_eth_init(bd_t *bis)
 
 			gmac_cfg[loop].phy_external_link = fdtdec_get_uint(gd->fdt_blob,
 					offset, "phy_external_link", 0);
+
+			/*
+			 * fixed_link_2500: this MAC is wired to a switch CPU port over a
+			 * 2500base-x fixed link and has no MDIO PHY of its own.  The
+			 * stock DTB for this board (machid 0x08040000) carries the same
+			 * fact under its historical name rtl_switch_enable=<1>; with no
+			 * PHY to probe the old code left eth1 without any ops at all
+			 * (serial log: "GMAC1 probe: mdio1 addr 0 ... -> 0xffffffff"
+			 * followed by "Link status/Get speed/Get duplex not mapped").
+			 */
+			gmac_cfg[loop].fixed_link_2500 = fdtdec_get_uint(gd->fdt_blob,
+					offset, "fixed_link_2500", 0);
 
 			gmac_cfg[loop].sfp_mode = fdtdec_get_uint(gd->fdt_blob,
 					offset, "switch_mac_mode", 0);
@@ -1245,6 +1279,31 @@ int board_eth_init(bd_t *bis)
 
 	status = ipq_gmac_init(gmac_cfg);
 	board_update_caldata();
+
+	/*
+	 * External RTL8367S on the four front-panel jacks.  Must run after
+	 * ipq_gmac_init() because that is where the MDIO buses get registered.
+	 *
+	 * The stock level-1 u-boot initialises the switch in a window where the
+	 * chip is still held in reset, so on a cold boot the switch is left
+	 * half-dead: SMI answers, panel ports link, but nothing is forwarded to
+	 * the CPU port.  Bring it up ourselves, in the right order and with the
+	 * vendor reset/SerDes settle delays.
+	 *
+	 * Opt-in through the board DTS so the step can be toggled as a single
+	 * variable: rtl8367s_reset_gpio = <26>;
+	 */
+	{
+		int rtl_node = fdt_path_offset(gd->fdt_blob, "/gmac_cfg");
+
+		if (rtl_node >= 0) {
+			int rtl_gpio = fdtdec_get_int(gd->fdt_blob, rtl_node,
+						      "rtl8367s_reset_gpio", 0);
+
+			if (rtl_gpio > 0)
+				rtl8367s_switch_init(rtl_gpio);
+		}
+	}
 
 	return status;
 }
@@ -2057,15 +2116,62 @@ void fdt_fixup_bt_debug(void *blob)
 }
 #endif
 
-#ifdef CONFIG_IPQ_TINY
+/*
+ * TP-Link 把 ART 存成 gzip 压缩的 tar（virtual_art.bin.tar.xz）塞进 128K 的 art
+ * 分区：明文布局要 288K（4K PAD + 128K IPQ5018 + 22K PAD + 128K qcn6122），
+ * 128K 的槽装不下，所以必须压缩。
+ *
+ * 用户态 /lib/read_caldata_to_fs.sh 的 ap-mp02.1 分支靠 DTB 里有没有
+ * /compressed_art 节点，决定走 flashCaldata 解压路径还是裸 dd 路径：
+ *   - 有节点 -> flashCaldata -r -> tar -zxvf -> /tmp/virtual_art.bin ->
+ *               /tmp/calTag + IPQ5018/caldata.bin + qcn6122/caldata_1.bin
+ *   - 没节点 -> dd if=art skip=4096 / skip=157696 -> 读到的是 gzip 字节
+ * 后果（本板实测，work/out-final/boot_tplboot.log）：
+ *   qca_checkCalibration(44). file /tmp/calTag open failed.
+ *   cnss2 ... caldata_1.bin, but failed with error -22
+ *   wlan_ioctl_set_allow_vap ... enable=FALSE     => Wi-Fi 完全不广播
+ *
+ * 原厂二级 u-boot 有这个节点（字符串在 mtd4_normal_boot.uboot.bin 0x3d346），
+ * 但我们这版 defconfig 是 "# CONFIG_IPQ_TINY is not set"，把下面这段整个编掉了，
+ * 于是 fdt_fixup.c:961 的 weak 空实现生效 -> Wi-Fi 死。这里补回来。
+ */
+#define TP_ART_NAND_OFFSET	0x480000	/* "art" 分区，128K */
+
+static int tp_art_is_compressed(void)
+{
+	u_char magic[2];
+	size_t len = sizeof(magic);
+
+	if (!nand_info[0].name)
+		return 0;
+	/* 最后一个参数 lim 必须给真实设备大小：传 0 会在
+	 * nand_util.c:738 判 "used_for_read > lim" 直接失败。
+	 */
+	if (nand_read_skip_bad(&nand_info[0], TP_ART_NAND_OFFSET, &len,
+			       NULL, nand_info[0].size, magic))
+		return 0;
+
+	return (magic[0] == 0x1f && magic[1] == 0x8b);
+}
+
 void fdt_fixup_art_format(void *blob)
 {
 	int nodeoffset;
-	nodeoffset = fdt_path_offset(blob, "/");
-	fdt_add_subnode(blob, nodeoffset, "compressed_art");
 
+	if (!tp_art_is_compressed()) {
+		printf("fdt-fixup: art is not gzip, skipping compressed_art\n");
+		return;
+	}
+
+	nodeoffset = fdt_path_offset(blob, "/");
+	if (nodeoffset < 0)
+		return;
+
+	if (fdt_add_subnode(blob, nodeoffset, "compressed_art") < 0)
+		printf("fdt-fixup: unable to add compressed_art node\n");
+	else
+		printf("fdt-fixup: added compressed_art\n");
 }
-#endif
 
 #ifndef CONFIG_CMD_DISABLE_EXECTZT
 void run_tzt(void *address)

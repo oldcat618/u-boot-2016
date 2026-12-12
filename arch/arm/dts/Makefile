@@ -1,6 +1,9 @@
 #
 # SPDX-License-Identifier:	GPL-2.0+
 #
+# Reached through a sub-make, which does not inherit the config macros, so the
+# CONFIG_OF_COMBINE and TARGET_* tests below all evaluated as empty.
+-include $(CURDIR)/include/autoconf.mk
 
 dtb-$(CONFIG_S5PC100) += s5pc1xx-smdkc100.dtb
 dtb-$(CONFIG_S5PC110) += s5pc1xx-goni.dtb
@@ -20,32 +23,24 @@ dtb-$(CONFIG_EXYNOS5) += exynos5250-arndale.dtb \
 	exynos5800-peach-pi.dtb \
 	exynos5422-odroidxu3.dtb
 
-ifeq ($(CONFIG_IPQ807X_ALIYUN_AP8220),y)
-dtb-$(CONFIG_ARCH_IPQ807x) += ipq807x-aliyun-ap8220.dtb
-else ifeq ($(CONFIG_IPQ807X_REDMI_AX6),y)
-dtb-$(CONFIG_ARCH_IPQ807x) += ipq807x-redmi-ax6.dtb
-else ifeq ($(CONFIG_IPQ807X_XGLINK_5GCPE),y)
-dtb-$(CONFIG_ARCH_IPQ807x) += ipq807x-xglink-5gcpe.dtb
-else
-dtb-$(CONFIG_ARCH_IPQ807x) += ipq807x-hk01.dtb \
-	ipq807x-hk02.dtb \
-	ipq807x-hk06.dtb \
-	ipq807x-hk07.dtb \
-	ipq807x-hk08.dtb \
-	ipq807x-hk09.dtb \
-	ipq807x-hk10.dtb \
-	ipq807x-hk14.dtb \
-	ipq807x-hk11-c1.dtb \
-	ipq807x-ac01.dtb \
-	ipq807x-ac03.dtb \
-	ipq807x-ac04.dtb \
-	ipq807x-oak02.dtb \
-	ipq807x-hk01-c2.dtb \
-	ipq807x-hk01-c4.dtb \
-	ipq807x-hk01-c5.dtb \
-	ipq807x-hk10-c2.dtb \
-	ipq807x-db-hk02.dtb
-endif
+# dtb-$(CONFIG_ARCH_IPQ807x) += ipq807x-hk01.dtb \
+# 	ipq807x-hk02.dtb \
+# 	ipq807x-hk06.dtb \
+# 	ipq807x-hk07.dtb \
+# 	ipq807x-hk08.dtb \
+# 	ipq807x-hk09.dtb \
+# 	ipq807x-hk10.dtb \
+# 	ipq807x-hk14.dtb \
+# 	ipq807x-hk11-c1.dtb \
+# 	ipq807x-ac01.dtb \
+# 	ipq807x-ac03.dtb \
+# 	ipq807x-ac04.dtb \
+# 	ipq807x-oak02.dtb \
+# 	ipq807x-hk01-c2.dtb \
+# 	ipq807x-hk01-c4.dtb \
+# 	ipq807x-hk01-c5.dtb \
+# 	ipq807x-hk10-c2.dtb \
+# 	ipq807x-db-hk02.dtb
 
 dtb-$(CONFIG_ARCH_IPQ806x) += ipq806x-ap148.dtb \
 	ipq806x-ap160.dtb \
@@ -56,13 +51,6 @@ dtb-$(CONFIG_ARCH_IPQ806x) += ipq806x-ap148.dtb \
 	ipq806x-ap145_1xx.dtb \
 	ipq806x-ak01.dtb
 
-ifeq ($(CONFIG_IPQ40XX_ALIYUN_AP4220),y)
-dtb-$(CONFIG_ARCH_IPQ40xx) += ipq40xx-aliyun-ap4220.dtb
-else ifeq ($(CONFIG_IPQ40XX_THINKPLUS_FOGPOD800),y)
-dtb-$(CONFIG_ARCH_IPQ40xx) += ipq40xx-thinkplus-fogpod800.dtb
-else ifeq ($(CONFIG_IPQ40XX_P2W_R619AC),y)
-dtb-$(CONFIG_ARCH_IPQ40xx) += ipq40xx-p2w-r619ac.dtb
-else
 dtb-$(CONFIG_ARCH_IPQ40xx) += ipq40xx-dk01-c1.dtb \
 		ipq40xx-dk01-c2.dtb \
 		ipq40xx-dk04-c1.dtb \
@@ -75,145 +63,203 @@ dtb-$(CONFIG_ARCH_IPQ40xx) += ipq40xx-dk01-c1.dtb \
 		ipq40xx-dk07-c4.dtb \
 		ipq40xx-dk01-s1.dtb \
 		ipq40xx-dk06-c1.dtb
-endif
 
-ifneq ($(CONFIG_IPQ_TINY),y)
-ifeq ($(CONFIG_IPQ5018_MR3000D_CI),y)
-dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-mr3000d-ci.dtb
-else ifeq ($(CONFIG_IPQ5018_GL_B3000),y)
-dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-gl-b3000.dtb
-else ifeq ($(CONFIG_IPQ5018_CUCC_VS010),y)
-dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-cucc-vs010.dtb
-else ifeq ($(CONFIG_IPQ5018_RUIJIE_MA3063),y)
-dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-ruijie-ma3063-mp03.5-c1.dtb
-dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-ruijie-ma3063-mp02.1.dtb
-else ifeq ($(CONFIG_IPQ5018_PZ_L8),y)
-dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-pz-l8.dtb
-else ifeq ($(CONFIG_IPQ5018_CMCC_RAX3000Q),y)
-dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-cmcc-rax3000q.dtb
-else ifeq ($(CONFIG_IPQ5018_SKSPRUCE_AP8330C),y)
-dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-skspruce-ap8330c.dtb
-else ifeq ($(CONFIG_IPQ5018_MR3000D_04),y)
-dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-mr3000d-04.dtb
-else ifeq ($(CONFIG_IPQ5018_JDCLOUD_AX3000),y)
-dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-jdcloud-ax3000.dtb
-else ifeq ($(CONFIG_IPQ5018_CTCC_AP301_L),y)
-dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-ctcc-ap301-l.dtb
-else
-dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-emulation.dtb \
-			ipq5018-mp02.1.dtb \
-			ipq5018-mp03.1-c2.dtb \
-			ipq5018-mp03.1-c3.dtb \
-			ipq5018-mp03.3.dtb \
-			ipq5018-mp03.3-c2.dtb \
-			ipq5018-mp03.3-c3.dtb \
-			ipq5018-mp03.3-c4.dtb \
-			ipq5018-mp03.3-c5.dtb \
-			ipq5018-mp03.4-c1.dtb \
-			ipq5018-mp03.4-c2.dtb \
-			ipq5018-mp03.6-c1.dtb \
-			ipq5018-mp03.6-c2.dtb \
-			ipq5018-mp03.5-c1.dtb \
-			ipq5018-mp03.5-c2.dtb \
-			ipq5018-db-mp02.1.dtb \
-			ipq5018-db-mp03.1.dtb \
-			ipq5018-db-mp03.1-c2.dtb \
-			ipq5018-db-mp03.3.dtb \
-			ipq5018-db-mp03.3-c2.dtb \
-			ipq5018-tb-mp04.dtb \
-			ipq5018-mp03.1.dtb
-endif
-else
-dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-db-mp02.1.dtb \
-				ipq5018-mp02.1.dtb \
-				ipq5018-mp03.1.dtb \
-				ipq5018-db-mp03.1.dtb
-endif
+# ifneq ($(CONFIG_IPQ_TINY),y)
+# dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-emulation.dtb \
+# 			ipq5018-mp02.1.dtb \
+# 			ipq5018-mp03.1-c2.dtb \
+# 			ipq5018-mp03.1-c3.dtb \
+# 			ipq5018-mp03.3.dtb \
+# 			ipq5018-mp03.3-c2.dtb \
+# 			ipq5018-mp03.3-c3.dtb \
+# 			ipq5018-mp03.3-c4.dtb \
+# 			ipq5018-mp03.3-c5.dtb \
+# 			ipq5018-mp03.4-c1.dtb \
+# 			ipq5018-mp03.4-c2.dtb \
+# 			ipq5018-mp03.6-c1.dtb \
+# 			ipq5018-mp03.6-c2.dtb \
+# 			ipq5018-mp03.5-c1.dtb \
+# 			ipq5018-mp03.5-c2.dtb \
+# 			ipq5018-db-mp02.1.dtb \
+# 			ipq5018-db-mp03.1.dtb \
+# 			ipq5018-db-mp03.1-c2.dtb \
+# 			ipq5018-db-mp03.3.dtb \
+# 			ipq5018-db-mp03.3-c2.dtb \
+# 			ipq5018-tb-mp04.dtb \
+# 			ipq5018-mp03.1.dtb
+# else
+# dtb-$(CONFIG_ARCH_IPQ5018) += ipq5018-db-mp02.1.dtb \
+# 				ipq5018-mp02.1.dtb \
+# 				ipq5018-mp03.1.dtb \
+# 				ipq5018-db-mp03.1.dtb
+# endif
 
-ifeq ($(CONFIG_IPQ5332_H3C_NE36PRO),y)
-dtb-$(CONFIG_ARCH_IPQ5332) += ipq5332-h3c-ne36pro.dtb
-else ifeq ($(CONFIG_IPQ5332_XIAOMI_BE306),y)
-dtb-$(CONFIG_ARCH_IPQ5332) += ipq5332-xiaomi-be306.dtb
-else ifeq ($(CONFIG_IPQ5332_JDCLOUD_BE6500),y)
-dtb-$(CONFIG_ARCH_IPQ5332) += ipq5332-jdcloud-be6500.dtb
-else ifeq ($(CONFIG_IPQ5332_XIAOMI_BE6500),y)
-dtb-$(CONFIG_ARCH_IPQ5332) += ipq5332-xiaomi-be6500.dtb
-else ifeq ($(CONFIG_IPQ5332_XIAOMI_BE3600_PRO_WIRED_5PORTS),y)
-dtb-$(CONFIG_ARCH_IPQ5332) += ipq5332-xiaomi-be3600-pro-wired-5ports.dtb
-else ifeq ($(CONFIG_IPQ5332_XIAOMI_BE3600_PRO_WIRED_8PORTS),y)
-dtb-$(CONFIG_ARCH_IPQ5332) += ipq5332-xiaomi-be3600-pro-wired-8ports.dtb
-else ifeq ($(CONFIG_IPQ5332_XIAOMI_BE3600_PRO_MD16),y)
-dtb-$(CONFIG_ARCH_IPQ5332) += ipq5332-xiaomi-be3600-pro-md16.dtb
-else
-ifneq ($(CONFIG_IPQ_TINY),y)
-dtb-$(CONFIG_ARCH_IPQ5332) += ipq5332-emulation.dtb \
-				ipq5332-mi01.2.dtb \
-				ipq5332-mi01.2-qcn9160-c1.dtb \
-				ipq5332-mi01.3.dtb \
-				ipq5332-mi01.4.dtb \
-				ipq5332-mi01.6.dtb \
-				ipq5332-mi01.9.dtb \
-				ipq5332-mi01.12.dtb \
-				ipq5332-mi01.13.dtb \
-				ipq5332-mi03.1.dtb \
-				ipq5332-mi04.1.dtb \
-				ipq5332-mi04.3.dtb \
-				ipq5332-db-mi01.1.dtb \
-				ipq5332-db-mi02.1.dtb \
-				ipq5332-db-mi03.1.dtb \
-				ipq5332-tb-mi03.1.dtb \
-				ipq5332-tb-mi05.1.dtb
-else
-ifneq ($(CONFIG_IPQ_TINY_SPI_NOR),y)
-dtb-$(CONFIG_ARCH_IPQ5332) += ipq5332-mi01.3.dtb \
-				ipq5332-mi04.3.dtb \
-				ipq5332-mi04.1.dtb \
-				ipq5332-db-mi02.1.dtb \
-				ipq5332-mi01.2.dtb \
-				ipq5332-tb-mi03.1.dtb \
-				ipq5332-tb-mi05.1.dtb
-else
-dtb-$(CONFIG_ARCH_IPQ5332) += ipq5332-mi04.1.dtb \
-				ipq5332-tb-mi05.1.dtb
-endif
-endif
-endif
+# ifneq ($(CONFIG_IPQ_TINY),y)
+# dtb-$(CONFIG_ARCH_IPQ5332) += ipq5332-emulation.dtb \
+# 				ipq5332-mi01.2.dtb \
+# 				ipq5332-mi01.2-qcn9160-c1.dtb \
+# 				ipq5332-mi01.3.dtb \
+# 				ipq5332-mi01.4.dtb \
+# 				ipq5332-mi01.6.dtb \
+# 				ipq5332-mi01.9.dtb \
+# 				ipq5332-mi01.12.dtb \
+# 				ipq5332-mi01.13.dtb \
+# 				ipq5332-mi03.1.dtb \
+# 				ipq5332-mi04.1.dtb \
+# 				ipq5332-mi04.3.dtb \
+# 				ipq5332-db-mi01.1.dtb \
+# 				ipq5332-db-mi02.1.dtb \
+# 				ipq5332-db-mi03.1.dtb \
+# 				ipq5332-tb-mi03.1.dtb \
+# 				ipq5332-tb-mi05.1.dtb
+# else
+# ifneq ($(CONFIG_IPQ_TINY_SPI_NOR),y)
+# dtb-$(CONFIG_ARCH_IPQ5332) += ipq5332-mi01.3.dtb \
+# 				ipq5332-mi04.3.dtb \
+# 				ipq5332-mi04.1.dtb \
+# 				ipq5332-db-mi02.1.dtb \
+# 				ipq5332-mi01.2.dtb \
+# 				ipq5332-tb-mi03.1.dtb \
+# 				ipq5332-tb-mi05.1.dtb
+# else
+# dtb-$(CONFIG_ARCH_IPQ5332) += ipq5332-mi04.1.dtb \
+# 				ipq5332-tb-mi05.1.dtb
+# endif
+# endif
 
-ifeq ($(CONFIG_IPQ6018_M2),y)
-dtb-$(CONFIG_ARCH_IPQ6018) += ipq6018-m2.dtb
-else ifeq ($(CONFIG_IPQ6018_360V6),y)
-dtb-$(CONFIG_ARCH_IPQ6018) += ipq6018-360v6.dtb
-else ifeq ($(CONFIG_IPQ6018_AX5_JDCLOUD),y)
-dtb-$(CONFIG_ARCH_IPQ6018) += ipq6018-ax5-jdcloud.dtb
-else ifeq ($(CONFIG_IPQ6018_NN6000),y)
-dtb-$(CONFIG_ARCH_IPQ6018) += ipq6018-nn6000.dtb
-else ifeq ($(CONFIG_IPQ6018_XIAOMI_AX1800),y)
-dtb-$(CONFIG_ARCH_IPQ6018) += ipq6018-xiaomi-ax1800.dtb
-else ifeq ($(CONFIG_IPQ6018_JDCLOUD_AX6600),y)
-dtb-$(CONFIG_ARCH_IPQ6018) += ipq6018-jdcloud-ax6600.dtb
-else ifeq ($(CONFIG_IPQ6018_JDCLOUD_ER1),y)
-dtb-$(CONFIG_ARCH_IPQ6018) += ipq6018-jdcloud-er1.dtb
-else ifeq ($(CONFIG_IPQ6018_AX1800PRO),y)
-dtb-$(CONFIG_ARCH_IPQ6018) += ipq6018-ax1800pro.dtb
-else ifeq ($(CONFIG_IPQ6018_PHILIPS_LY1800),y)
-dtb-$(CONFIG_ARCH_IPQ6018) += ipq6018-philips-ly1800.dtb
-else ifeq ($(CONFIG_IPQ6018_GL_AXT1800),y)
-dtb-$(CONFIG_ARCH_IPQ6018) += ipq6018-gl-axt1800.dtb
-else ifeq ($(CONFIG_IPQ6018_DPTECH_AP3000_2C),y)
-dtb-$(CONFIG_ARCH_IPQ6018) += ipq6018-dptech-ap3000-2c.dtb
-else ifeq ($(CONFIG_IPQ6018_ZXELINK_W212X),y)
-dtb-$(CONFIG_ARCH_IPQ6018) += ipq6018-zxelink-w212x.dtb
-else
-dtb-$(CONFIG_ARCH_IPQ6018) += ipq6018-cp01-c1.dtb \
-			ipq6018-cp02-c1.dtb \
-			ipq6018-cp03-c1.dtb \
-			ipq6018-db-cp01.dtb \
-			ipq6018-db-cp02.dtb
-endif
+$(info === Board Selection ===)
+$(info CONFIG_TARGET_IPQ5018_CMCC_MR3000D_CI   = $(CONFIG_TARGET_IPQ5018_CMCC_MR3000D_CI))
+$(info CONFIG_TARGET_IPQ5018_CMCC_PZ_L8        = $(CONFIG_TARGET_IPQ5018_CMCC_PZ_L8))
+$(info CONFIG_TARGET_IPQ5018_CMCC_RAX3000Q     = $(CONFIG_TARGET_IPQ5018_CMCC_RAX3000Q))
+$(info CONFIG_TARGET_IPQ5018_CUCC_VS010        = $(CONFIG_TARGET_IPQ5018_CUCC_VS010))
+$(info CONFIG_TARGET_IPQ5018_JDCLOUD_AX3000    = $(CONFIG_TARGET_IPQ5018_JDCLOUD_AX3000))
+$(info CONFIG_TARGET_IPQ5332_JDCLOUD_RE_CS_06  = $(CONFIG_TARGET_IPQ5332_JDCLOUD_RE_CS_06))
+$(info CONFIG_TARGET_IPQ5332_JDCLOUD_RE_CS_08  = $(CONFIG_TARGET_IPQ5332_JDCLOUD_RE_CS_08))
+$(info CONFIG_TARGET_IPQ5332_XIAOMI_BE3600_PRO = $(CONFIG_TARGET_IPQ5332_XIAOMI_BE3600_PRO))
+$(info CONFIG_TARGET_IPQ6018_ANYSAFE_E1        = $(CONFIG_TARGET_IPQ6018_ANYSAFE_E1))
+$(info CONFIG_TARGET_IPQ6018_CMIOT_AX18        = $(CONFIG_TARGET_IPQ6018_CMIOT_AX18))
+$(info CONFIG_TARGET_IPQ6018_GLINET_GL_AX1800  = $(CONFIG_TARGET_IPQ6018_GLINET_GL_AX1800))
+$(info CONFIG_TARGET_IPQ6018_JDCLOUD_RE_CS_02  = $(CONFIG_TARGET_IPQ6018_JDCLOUD_RE_CS_02))
+$(info CONFIG_TARGET_IPQ6018_JDCLOUD_RE_CS_07  = $(CONFIG_TARGET_IPQ6018_JDCLOUD_RE_CS_07))
+$(info CONFIG_TARGET_IPQ6018_JDCLOUD_RE_SS_01  = $(CONFIG_TARGET_IPQ6018_JDCLOUD_RE_SS_01))
+$(info CONFIG_TARGET_IPQ6018_LINK_NN6000       = $(CONFIG_TARGET_IPQ6018_LINK_NN6000))
+$(info CONFIG_TARGET_IPQ6018_OCEANBLUE_S200_H  = $(CONFIG_TARGET_IPQ6018_OCEANBLUE_S200_H))
+$(info CONFIG_TARGET_IPQ6018_PHILIPS_LY1800    = $(CONFIG_TARGET_IPQ6018_PHILIPS_LY1800))
+$(info CONFIG_TARGET_IPQ6018_QIHOO_360V6       = $(CONFIG_TARGET_IPQ6018_QIHOO_360V6))
+$(info CONFIG_TARGET_IPQ6018_REDMI_AX5         = $(CONFIG_TARGET_IPQ6018_REDMI_AX5))
+$(info CONFIG_TARGET_IPQ6018_REDMI_AX5_JDCLOUD = $(CONFIG_TARGET_IPQ6018_REDMI_AX5_JDCLOUD))
+$(info CONFIG_TARGET_IPQ6018_SY_Y6010          = $(CONFIG_TARGET_IPQ6018_SY_Y6010))
+$(info CONFIG_TARGET_IPQ6018_XIAOMI_AX1800     = $(CONFIG_TARGET_IPQ6018_XIAOMI_AX1800))
+$(info CONFIG_TARGET_IPQ6018_ZN_M2             = $(CONFIG_TARGET_IPQ6018_ZN_M2))
+$(info CONFIG_TARGET_IPQ807x_ALIYUN_AP8220     = $(CONFIG_TARGET_IPQ807x_ALIYUN_AP8220))
+$(info CONFIG_TARGET_IPQ807X_CRADLEPOINT_E320  = $(CONFIG_TARGET_IPQ807X_CRADLEPOINT_E320))
+$(info CONFIG_TARGET_IPQ807x_INSEEGO_FG2000    = $(CONFIG_TARGET_IPQ807x_INSEEGO_FG2000))
+$(info CONFIG_TARGET_IPQ807X_OPPO_CKB01        = $(CONFIG_TARGET_IPQ807X_OPPO_CKB01))
+$(info CONFIG_TARGET_IPQ807x_REDMI_AX6         = $(CONFIG_TARGET_IPQ807x_REDMI_AX6))
+$(info CONFIG_TARGET_IPQ807x_XIAOMI_AX3600     = $(CONFIG_TARGET_IPQ807x_XIAOMI_AX3600))
+$(info CONFIG_TARGET_IPQ807x_XIAOMI_AX9000     = $(CONFIG_TARGET_IPQ807x_XIAOMI_AX9000))
 
-ifeq ($(CONFIG_IPQ9574_XIAOMI_BE7000),y)
-dtb-$(CONFIG_ARCH_IPQ9574) += ipq9574-xiaomi-be7000.dtb
-else
+dtb-$(CONFIG_TARGET_IPQ5018_CMCC_MR3000D_CI)   += ipq5018-cmcc_mr3000d-ci.dtb
+dtb-$(CONFIG_TARGET_IPQ5018_TPLINK_WTA301)      += ipq5018-tplink-wta301.dtb
+dtb-$(CONFIG_TARGET_IPQ5018_TPLINK_WMA302)      += ipq5018-tplink-wma302.dtb
+dtb-$(CONFIG_TARGET_IPQ5018_CMCC_PZ_L8)        += ipq5018-cmcc_pz-l8.dtb
+dtb-$(CONFIG_TARGET_IPQ5018_CMCC_RAX3000Q)     += ipq5018-cmcc_rax3000q.dtb
+dtb-$(CONFIG_TARGET_IPQ5018_CUCC_VS010)        += ipq5018-cucc_vs010.dtb
+dtb-$(CONFIG_TARGET_IPQ5018_JDCLOUD_AX3000)    += ipq5018-jdcloud_ax3000.dtb
+dtb-$(CONFIG_TARGET_IPQ5332_JDCLOUD_RE_CS_06)  += ipq5332-jdcloud_re-cs-06.dtb
+dtb-$(CONFIG_TARGET_IPQ5332_JDCLOUD_RE_CS_08)  += ipq5332-jdcloud_re-cs-08.dtb
+dtb-$(CONFIG_TARGET_IPQ5332_XIAOMI_BE3600_PRO) += ipq5332-xiaomi_be3600-pro.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_ANYSAFE_E1)        += ipq6018-anysafe_e1.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_CMIOT_AX18)        += ipq6018-cmiot_ax18.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_GLINET_GL_AX1800)  += ipq6018-glinet_gl-ax1800.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_JDCLOUD_RE_CS_02)  += ipq6018-jdcloud_re-cs-02.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_JDCLOUD_RE_CS_07)  += ipq6018-jdcloud_re-cs-07.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_JDCLOUD_RE_SS_01)  += ipq6018-jdcloud_re-ss-01.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_LINK_NN6000)       += ipq6018-link_nn6000.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_OCEANBLUE_S200_H)  += ipq6018-oceanblue_s200-h.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_PHILIPS_LY1800)    += ipq6018-philips_ly1800.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_QIHOO_360V6)       += ipq6018-qihoo_360v6.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_REDMI_AX5)         += ipq6018-redmi_ax5.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_REDMI_AX5_JDCLOUD) += ipq6018-redmi_ax5-jdcloud.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_SY_Y6010)          += ipq6018-sy_y6010.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_XIAOMI_AX1800)     += ipq6018-xiaomi_ax1800.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_ZN_M2)             += ipq6018-zn_m2.dtb
+dtb-$(CONFIG_TARGET_IPQ807x_ALIYUN_AP8220)     += ipq807x-aliyun_ap8220.dtb
+dtb-$(CONFIG_TARGET_IPQ807X_CRADLEPOINT_E320)  += ipq807x-cradlepoint_e320.dtb
+dtb-$(CONFIG_TARGET_IPQ807x_INSEEGO_FG2000)    += ipq807x-inseego_fg2000.dtb
+dtb-$(CONFIG_TARGET_IPQ807X_OPPO_CKB01)        += ipq807x-oppo_ckb01.dtb
+dtb-$(CONFIG_TARGET_IPQ807x_REDMI_AX6)         += ipq807x-redmi_ax6.dtb
+dtb-$(CONFIG_TARGET_IPQ807x_XIAOMI_AX3600)     += ipq807x-xiaomi_ax3600.dtb
+dtb-$(CONFIG_TARGET_IPQ807x_XIAOMI_AX9000)     += ipq807x-xiaomi_ax9000.dtb
+
+ifdef CONFIG_INCLUDE_EXTRA_DTB
+dtb-$(CONFIG_TARGET_IPQ5018_CMCC_MR3000D_CI)   += ipq5018-jdcloud_ax3000.dtb \
+												  ipq5018-cucc_vs010.dtb
+dtb-$(CONFIG_TARGET_IPQ5018_CMCC_PZ_L8)        += ipq5018-cmcc_mr3000d-ci.dtb \
+												  ipq5018-jdcloud_ax3000.dtb
+dtb-$(CONFIG_TARGET_IPQ5018_CMCC_RAX3000Q)     += ipq5018-cmcc_mr3000d-ci.dtb \
+												  ipq5018-jdcloud_ax3000.dtb
+dtb-$(CONFIG_TARGET_IPQ5018_CUCC_VS010)        += ipq5018-cmcc_mr3000d-ci.dtb \
+												  ipq5018-jdcloud_ax3000.dtb
+dtb-$(CONFIG_TARGET_IPQ5018_JDCLOUD_AX3000)    += ipq5018-cmcc_mr3000d-ci.dtb \
+												  ipq5018-cucc_vs010.dtb
+dtb-$(CONFIG_TARGET_IPQ5332_JDCLOUD_RE_CS_06)  += ipq5332-xiaomi_be3600-pro.dtb
+dtb-$(CONFIG_TARGET_IPQ5332_JDCLOUD_RE_CS_08)  += ipq5332-xiaomi_be3600-pro.dtb
+dtb-$(CONFIG_TARGET_IPQ5332_XIAOMI_BE3600_PRO) += ipq5332-jdcloud_re-cs-06.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_ANYSAFE_E1)        += ipq6018-jdcloud_re-cs-02.dtb \
+												  ipq6018-jdcloud_re-cs-07.dtb \
+												  ipq6018-jdcloud_re-ss-01.dtb \
+												  ipq6018-link_nn6000.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_JDCLOUD_RE_CS_02)  += ipq6018-jdcloud_re-ss-01.dtb \
+												  ipq6018-redmi_ax5-jdcloud.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_JDCLOUD_RE_CS_07)  += ipq6018-jdcloud_re-ss-01.dtb \
+												  ipq6018-redmi_ax5-jdcloud.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_JDCLOUD_RE_SS_01)  += ipq6018-jdcloud_re-cs-02.dtb \
+												  ipq6018-jdcloud_re-cs-07.dtb \
+												  ipq6018-redmi_ax5-jdcloud.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_LINK_NN6000)       += ipq6018-jdcloud_re-cs-02.dtb \
+												  ipq6018-jdcloud_re-cs-07.dtb \
+												  ipq6018-jdcloud_re-ss-01.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_OCEANBLUE_S200_H)  += ipq6018-jdcloud_re-cs-02.dtb \
+												  ipq6018-jdcloud_re-cs-07.dtb \
+												  ipq6018-jdcloud_re-ss-01.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_PHILIPS_LY1800)    += ipq6018-jdcloud_re-cs-02.dtb \
+												  ipq6018-jdcloud_re-cs-07.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_REDMI_AX5)         += ipq6018-jdcloud_re-cs-02.dtb \
+												  ipq6018-jdcloud_re-cs-07.dtb \
+												  ipq6018-jdcloud_re-ss-01.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_REDMI_AX5_JDCLOUD) += ipq6018-jdcloud_re-cs-02.dtb \
+												  ipq6018-jdcloud_re-cs-07.dtb \
+												  ipq6018-jdcloud_re-ss-01.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_SY_Y6010)          += ipq6018-jdcloud_re-cs-02.dtb \
+												  ipq6018-jdcloud_re-cs-07.dtb
+dtb-$(CONFIG_TARGET_IPQ6018_XIAOMI_AX1800)     += ipq6018-jdcloud_re-cs-02.dtb \
+												  ipq6018-jdcloud_re-cs-07.dtb \
+												  ipq6018-jdcloud_re-ss-01.dtb
+dtb-$(CONFIG_TARGET_IPQ807x_ALIYUN_AP8220)     += ipq807x-cradlepoint_e320.dtb \
+											  	  ipq807x-inseego_fg2000.dtb \
+											  	  ipq807x-xiaomi_ax3600.dtb
+dtb-$(CONFIG_TARGET_IPQ807X_CRADLEPOINT_E320)  += ipq807x-aliyun_ap8220.dtb \
+											  	  ipq807x-inseego_fg2000.dtb \
+											  	  ipq807x-xiaomi_ax3600.dtb
+dtb-$(CONFIG_TARGET_IPQ807x_INSEEGO_FG2000)    += ipq807x-aliyun_ap8220.dtb \
+											  	  ipq807x-cradlepoint_e320.dtb \
+											  	  ipq807x-xiaomi_ax3600.dtb
+dtb-$(CONFIG_TARGET_IPQ807X_OPPO_CKB01)        += ipq807x-aliyun_ap8220.dtb \
+											  	  ipq807x-cradlepoint_e320.dtb \
+											  	  ipq807x-xiaomi_ax3600.dtb
+dtb-$(CONFIG_TARGET_IPQ807x_REDMI_AX6)  	   += ipq807x-aliyun_ap8220.dtb \
+											  	  ipq807x-cradlepoint_e320.dtb \
+											  	  ipq807x-inseego_fg2000.dtb
+dtb-$(CONFIG_TARGET_IPQ807x_XIAOMI_AX3600)     += ipq807x-aliyun_ap8220.dtb \
+											  	  ipq807x-cradlepoint_e320.dtb \
+											  	  ipq807x-inseego_fg2000.dtb
+dtb-$(CONFIG_TARGET_IPQ807x_XIAOMI_AX9000)     += ipq807x-aliyun_ap8220.dtb \
+											  	  ipq807x-cradlepoint_e320.dtb \
+											  	  ipq807x-inseego_fg2000.dtb \
+												  ipq807x-xiaomi_ax3600.dtb
+endif # CONFIG_INCLUDE_EXTRA_DTB
+
 dtb-$(CONFIG_ARCH_IPQ9574) += ipq9574-al01-c1.dtb \
 			ipq9574-al02-c1.dtb \
 			ipq9574-al03-c1.dtb \
@@ -236,7 +282,6 @@ dtb-$(CONFIG_ARCH_IPQ9574) += ipq9574-al01-c1.dtb \
 			ipq9574-db-al02-c1.dtb \
 			ipq9574-db-al02-c2.dtb \
 			ipq9574-db-al02-c3.dtb
-endif
 
 dtb-$(CONFIG_ARCH_ROCKCHIP) += \
 	rk3288-firefly.dtb \
@@ -422,7 +467,17 @@ PHONY += dtbs
 
 ifneq ($(CONFIG_OF_COMBINE),)
 
-%(obj)/%.dtb.comb.S: %(obj)/%.dtb
+# The real generators live in scripts/Makefile.lib (which is included after this
+# file, so its pattern rule wins). Both of these must stay recipe-less stubs:
+# dtbtable.S is written as a *side effect* of the dtb.comb.S recipe, and
+# calling the target up-to-date afterwards is the vendor's trick.
+# Restoring a hand-written recipe here is wrong twice over: it emitted section
+# .dtb.rodata (lds only KEEPs .dtb.combine*, so it got discarded) and
+# .word __dtb_ with an empty symbol name ($d_begin parses as var d_begin).
+# Net effect was a blob whose first word was the DTB magic instead of the
+# entry count, so fdtdec_setup() read ndtbs=0xd00dfeed and died before
+# serial_init -> completely silent boot.
+$(obj)/%.dtb.comb.S: $(obj)/%.dtb
 	@:
 
 $(obj)/dtbtable.S: $(addsuffix .comb.o, $(addprefix $(obj)/, $(dtb-y)))

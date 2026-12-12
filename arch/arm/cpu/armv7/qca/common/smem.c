@@ -38,6 +38,7 @@
 #include "fdt_info.h"
 #include <ubi_uboot.h>
 #include <command.h>
+#include <ipq_api.h>
 
 #ifdef IPQ_UBI_VOL_WRITE_SUPPORT
 static struct ubi_device *ubi;
@@ -141,12 +142,14 @@ struct smem_ptable {
 } __attribute__ ((__packed__));
 
 /* partition table from SMEM */
-static struct smem_ptable smem_ptable;
+static struct smem_ptable smem_ptable __attribute__((aligned(4)));
 
 static struct smem *smem = (void *)(CONFIG_QCA_SMEM_BASE);
 
-qca_smem_flash_info_t qca_smem_flash_info;
-qca_smem_bootconfig_info_t qca_smem_bootconfig_info;
+qca_smem_flash_info_t qca_smem_flash_info __attribute__((aligned(4)));
+qca_smem_bootconfig_info_t qca_smem_bootconfig_info __attribute__((aligned(4)));
+
+static int _is_9008_mode = 0;
 
 #ifdef CONFIG_SMEM_VERSION_C
 
@@ -401,8 +404,11 @@ unsigned smem_read_alloc_entry(smem_mem_type_t type, void *buf, int len)
 	int ret;
 #endif
 
-	if (((len & 0x3) != 0) || (((unsigned)buf & 0x3) != 0))
-		return 1;
+	if ((len & 0x3) != 0)
+		printf("%s: len = %u, (len & 0x3) = %u\n", __func__, len, (len & 0x3));
+
+	if (((unsigned)buf & 0x3) != 0)
+		printf("%s: buf = 0x%p, ((unsigned)buf & 0x3) = %u\n", __func__, buf, ((unsigned)buf & 0x3));
 
 	if (type < SMEM_FIRST_VALID_TYPE || type > SMEM_LAST_VALID_TYPE)
 	{
@@ -479,6 +485,22 @@ int smem_ptable_init(void)
 	debug("smem ptable found: ver: %d len: %d\n",
 	      smem_ptable.version, smem_ptable.len);
 
+#if defined(CONFIG_TARGET_IPQ5018_TPLINK_WTA301)
+	/* One-shot dump: the stock SMEM table is the only source of truth for the
+	 * partition names/offsets this board actually has. */
+	{
+		unsigned i;
+		printf("smem ptable: ver=%u len=%u\n", smem_ptable.version,
+		       smem_ptable.len);
+		for (i = 0; i < smem_ptable.len && i < SMEM_PTABLE_PARTS_MAX; i++)
+			printf("  [%2u] %-16s start=%u size=%u attr=%u\n", i,
+			       smem_ptable.parts[i].name,
+			       smem_ptable.parts[i].start,
+			       smem_ptable.parts[i].size,
+			       smem_ptable.parts[i].attr);
+	}
+#endif
+
 	return 0;
 }
 
@@ -487,7 +509,7 @@ int smem_ptable_init(void)
  *
  * Initialize partition table from MIBIB.
  */
-#ifdef CONFIG_IPQ_MIBIB_RELOAD
+#if defined(CONFIG_HTTPD) || defined(CONFIG_IPQ_MIBIB_RELOAD)
 int mibib_ptable_init(unsigned int* addr)
 {
 	struct smem_ptable* ptable;
@@ -712,45 +734,6 @@ int smem_getpart(char *part_name, uint32_t *start, uint32_t *size)
 	return 0;
 }
 
-int smem_getpart_count(void)
-{
-	return smem_ptable.len;
-}
-
-int smem_getpart_by_index(int index, char *name, int name_len,
-			  uint32_t *start, uint32_t *size)
-{
-	qca_smem_flash_info_t *sfi = &qca_smem_flash_info;
-	struct smem_ptn *p;
-	uint32_t bsize;
-
-	if (index < 0 || index >= smem_ptable.len)
-		return -ENOENT;
-
-	p = &smem_ptable.parts[index];
-	bsize = get_part_block_size(p, sfi);
-
-	if (name && name_len > 0) {
-		strncpy(name, p->name, name_len - 1);
-		name[name_len - 1] = '\0';
-	}
-
-	*start = p->start;
-
-	if (p->size == (~0u)) {
-#ifdef CONFIG_CMD_NAND
-		*size = nand_info[get_device_id_by_part(p)].size -
-			((loff_t)p->start * bsize);
-#else
-		*size = 0;
-#endif
-	} else {
-		*size = (uint32_t)p->size * bsize;
-	}
-
-	return 0;
-}
-
 /*
  * smem_get_boot_flash - retreive the boot flash info
  * @flash_type: location where the flash type is to be stored
@@ -772,6 +755,7 @@ int smem_get_boot_flash(uint32_t *flash_type,
 	ret = smem_read_alloc_entry(SMEM_BOOT_FLASH_TYPE,
 				    flash_type, sizeof(uint32_t));
 	if (ret != 0) {
+		_is_9008_mode = 1;
 		printf("smem: read flash type failed\n");
 		*flash_type = SMEM_BOOT_NO_FLASH;
 	}
@@ -804,6 +788,11 @@ int smem_get_boot_flash(uint32_t *flash_type,
 	}
 
 	return 0;
+}
+
+bool is_9008_mode(void)
+{
+	return _is_9008_mode ? true : false;
 }
 
 int ipq_smem_get_boot_version(char *version_name, int buf_size)
@@ -1135,7 +1124,7 @@ int ubi_set_rootfs_part(void)
 		offset = sfi->flash_block_size * start_block;
 		part_size = sfi->flash_block_size * size_block;
 	} else if (sfi->flash_type == SMEM_BOOT_SPI_FLASH &&
-				(get_which_flash_param(QCA_ROOT_FS_PART_NAME) > 0)) {
+				get_which_flash_param(QCA_ROOT_FS_PART_NAME)) {
 		ret = getpart_offset_size(QCA_ROOT_FS_PART_NAME, &offset,
 								&part_size);
 		if (ret)
@@ -1220,11 +1209,7 @@ int check_flash_exceed(struct smem_ptn *p, uint32_t offset, uint32_t psize) {
 #ifdef CONFIG_CMD_NAND
 	case SMEM_BOOT_NAND_FLASH:
 	case SMEM_BOOT_QSPI_NAND_FLASH:
-#ifdef CONFIG_IPQ40XX
-		fsize = nand_info[get_device_id_by_part(p)].size;
-#else
 		fsize = nand_info[CONFIG_QPIC_NAND_NAND_INFO_IDX].size;
-#endif
 		break;
 #endif
 	default:
@@ -1237,6 +1222,30 @@ int check_flash_exceed(struct smem_ptn *p, uint32_t offset, uint32_t psize) {
 	return 0;
 }
 
+bool smem_part_exists(const char *part_name)
+{
+	for (unsigned i = 0; i < smem_ptable.len; i++) {
+		if (!strncmp(smem_ptable.parts[i].name, part_name,
+				SMEM_PTN_NAME_MAX))
+			return true;
+	}
+
+	return false;
+}
+
+const void *get_smem_ptable_addr(void)
+{
+	return &smem_ptable;
+}
+
+void reset_smem_ptable_in_9008_mode(void)
+{
+	if (!is_9008_mode())
+		return;
+
+	memset(&smem_ptable, 0, sizeof(smem_ptable));
+}
+
 int do_smeminfo(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 {
 	qca_smem_flash_info_t *sfi = &qca_smem_flash_info;
@@ -1245,24 +1254,31 @@ int do_smeminfo(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 #ifdef IPQ_UBI_VOL_WRITE_SUPPORT
 	ubi_set_rootfs_part();
 #endif
-	if(sfi->flash_density != 0) {
-		printf(	"flash_type:		0x%x\n"
-			"flash_index:		0x%x\n"
-			"flash_chip_select:	0x%x\n"
-			"flash_block_size:	0x%x\n"
-			"flash_density:		0x%x\n"
-			"partition table offset	0x%x\n",
-				sfi->flash_type, sfi->flash_index,
-				sfi->flash_chip_select, sfi->flash_block_size,
-				sfi->flash_density, get_partition_table_offset());
+	if (sfi->flash_density != 0) {
+		printf(
+			"flash_type:             0x%x (%s)\n"
+			"flash_index:            0x%x\n"
+			"flash_chip_select:      0x%x\n"
+			"flash_block_size:       0x%x\n"
+			"flash_density:          0x%x\n"
+			"partition table offset: 0x%x\n",
+				sfi->flash_type, flash_type_to_string(sfi->flash_type),
+				sfi->flash_index,
+				sfi->flash_chip_select,
+				sfi->flash_block_size,
+				sfi->flash_density,
+				get_partition_table_offset());
 	} else {
-		printf(	"flash_type:		0x%x\n"
-			"flash_index:		0x%x\n"
-			"flash_chip_select:	0x%x\n"
-			"flash_block_size:	0x%x\n"
-			"partition table offset	0x%x\n",
-				sfi->flash_type, sfi->flash_index,
-				sfi->flash_chip_select, sfi->flash_block_size,
+		printf(
+			"flash_type:             0x%x (%s)\n"
+			"flash_index:            0x%x\n"
+			"flash_chip_select:      0x%x\n"
+			"flash_block_size:       0x%x\n"
+			"partition table offset: 0x%x\n",
+				sfi->flash_type, flash_type_to_string(sfi->flash_type),
+				sfi->flash_index,
+				sfi->flash_chip_select,
+				sfi->flash_block_size,
 				get_partition_table_offset());
 	}
 
